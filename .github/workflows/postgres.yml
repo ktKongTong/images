@@ -1,0 +1,79 @@
+name: postgres
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "postgres/**"
+      - ".github/workflows/postgres.yml"
+  workflow_dispatch:
+    inputs:
+      pg_major:
+        description: "PostgreSQL major version"
+        required: false
+        default: "17"
+      pg_extensions:
+        description: "Space-separated Pigsty extension packages"
+        required: false
+        default: "pgvector pgroonga"
+      pg_enable_ssl:
+        description: "Enable self-signed SSL by default (true/false)"
+        required: false
+        default: "true"
+      tag_suffix:
+        description: "Optional extra tag suffix (defaults to short SHA)"
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve build variables
+        id: vars
+        run: |
+          OWNER_LOWER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "registry=ghcr.io/${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ github.event.inputs.tag_suffix }}" ]; then
+            echo "tag_suffix=${{ github.event.inputs.tag_suffix }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag_suffix=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push
+        uses: docker/bake-action@v6
+        with:
+          workdir: postgres
+          files: docker-bake.hcl
+          targets: postgres
+          push: true
+          set: |
+            *.cache-from=type=gha,scope=postgres
+            *.cache-to=type=gha,mode=max,scope=postgres
+        env:
+          REGISTRY: ${{ steps.vars.outputs.registry }}
+          TAG_SUFFIX: ${{ steps.vars.outputs.tag_suffix }}
+          PG_MAJOR: ${{ github.event.inputs.pg_major || '17' }}
+          PG_EXTENSIONS: ${{ github.event.inputs.pg_extensions || 'pgvector pgroonga' }}
+          PG_ENABLE_SSL: ${{ github.event.inputs.pg_enable_ssl || 'true' }}
