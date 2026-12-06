@@ -64,7 +64,8 @@ jobs:
       - name: Build and push
         uses: docker/bake-action@v6
         with:
-          source: postgres
+          workdir: postgres
+          source: .
           files: docker-bake.hcl
           targets: postgres
           push: true
