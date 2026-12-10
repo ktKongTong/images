@@ -24,5 +24,8 @@ COPY wrapper.sh /usr/local/bin/wrapper.sh
 COPY initdb/ /docker-entrypoint-initdb.d/
 RUN chmod +x /usr/local/bin/wrapper.sh /docker-entrypoint-initdb.d/*.sh
 
+VOLUME ["/var/lib/postgresql/data"]
+EXPOSE 5432
+
 ENTRYPOINT ["/usr/local/bin/wrapper.sh"]
 CMD ["postgres"]
